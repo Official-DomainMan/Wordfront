@@ -350,8 +350,3 @@ yarn dev
 - Rebuilt from the pre-stabilization visual base so the old Wordfront UI/font/design returns.
 - Keeps the ResizeObserver stabilization behavior from v0.87 so Discord/Railway resize consistently.
 - Keeps working footer buttons, Help popup, and async bot/server fix.
-
-
-## v1.0.2 Render Recovery
-- Rebuilt from last gameplay-rendering base.
-- Adds only minimal resize stabilization and visibility recovery CSS.
