@@ -143,7 +143,43 @@ function makeBoardKey(next) {
         setDragLetter(null);
       }
     });
-return () => socket.off("gameState");
+  
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateWordfrontFrameV102 = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const root = document.documentElement;
+        const width = Math.max(1, window.innerWidth || root.clientWidth || 1);
+        const height = Math.max(1, window.innerHeight || root.clientHeight || 1);
+        const aspect = width / height;
+
+        root.style.setProperty("--wf-frame-w", `${width}px`);
+        root.style.setProperty("--wf-frame-h", `${height}px`);
+        root.classList.toggle("wf-compact", width < 1280 || height < 760);
+        root.classList.toggle("wf-short", height < 690);
+        root.classList.toggle("wf-narrow", width < 1120);
+        root.classList.toggle("wf-ultra-narrow", width < 980);
+        root.dataset.wfAspect = aspect < 1.55 ? "tall" : aspect > 2.05 ? "wide" : "balanced";
+      });
+    };
+
+    updateWordfrontFrameV102();
+
+    window.addEventListener("resize", updateWordfrontFrameV102);
+    window.addEventListener("orientationchange", updateWordfrontFrameV102);
+    window.visualViewport?.addEventListener("resize", updateWordfrontFrameV102);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", updateWordfrontFrameV102);
+      window.removeEventListener("orientationchange", updateWordfrontFrameV102);
+      window.visualViewport?.removeEventListener("resize", updateWordfrontFrameV102);
+    };
+  }, []);
+
+  return () => socket.off("gameState");
   }, [socket]);
 
   function saveName() { localStorage.setItem("wordfrontName", name.trim() || "Player"); }
@@ -275,51 +311,7 @@ return () => socket.off("gameState");
   }
 
   if (!game) {
-  
-  useEffect(() => {
-    let rafId = 0;
-
-    const updateWordfrontFrameV101 = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        const root = document.documentElement;
-        const width = Math.max(1, window.innerWidth || root.clientWidth || 1);
-        const height = Math.max(1, window.innerHeight || root.clientHeight || 1);
-        const aspect = width / height;
-
-        root.style.setProperty("--wf-frame-w", `${width}px`);
-        root.style.setProperty("--wf-frame-h", `${height}px`);
-        root.classList.toggle("wf-compact", width < 1280 || height < 760);
-        root.classList.toggle("wf-short", height < 690);
-        root.classList.toggle("wf-narrow", width < 1120);
-        root.classList.toggle("wf-ultra-narrow", width < 980);
-        root.dataset.wfAspect = aspect < 1.55 ? "tall" : aspect > 2.05 ? "wide" : "balanced";
-      });
-    };
-
-    updateWordfrontFrameV101();
-
-    let observer = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(updateWordfrontFrameV101);
-      observer.observe(document.documentElement);
-      if (document.body) observer.observe(document.body);
-    }
-
-    window.addEventListener("resize", updateWordfrontFrameV101);
-    window.addEventListener("orientationchange", updateWordfrontFrameV101);
-    window.visualViewport?.addEventListener("resize", updateWordfrontFrameV101);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      observer?.disconnect();
-      window.removeEventListener("resize", updateWordfrontFrameV101);
-      window.removeEventListener("orientationchange", updateWordfrontFrameV101);
-      window.visualViewport?.removeEventListener("resize", updateWordfrontFrameV101);
-    };
-  }, []);
-
-  return (
+    return (
       <main className="homeShell">
         <section className="hero card">
           <p className="eyebrow">LETTER WARFARE DETECTED</p>
@@ -375,7 +367,7 @@ return () => socket.off("gameState");
       <aside className="leftRail">
         <section className="brandBlock">
           <h1 className="wordmark" data-text="WORDFRONT">WORDFRONT</h1>
-          <p>v1.0.1</p>
+          <p>v1.0.2</p>
         </section>
         <section className="card lobbyCard">
           <p className="eyebrow">LOBBY</p>
@@ -532,7 +524,62 @@ return () => socket.off("gameState");
           </div>
         </div>
       )}
-{error && (
+
+
+      {helpOpen && (
+        <div className="wfHelpOverlay" role="dialog" aria-modal="true" aria-labelledby="wf-help-title">
+          <div className="wfHelpModal">
+            <div className="wfHelpHeader">
+              <div>
+                <p className="eyebrow">FIELD MANUAL</p>
+                <h2 id="wf-help-title">How to Play Wordfront</h2>
+              </div>
+              <button type="button" className="wfHelpClose" onClick={() => setHelpOpen(false)} aria-label="Close help">×</button>
+            </div>
+
+            <div className="wfHelpBody">
+              <section>
+                <h3>Goal</h3>
+                <p>Build words on the board to claim territory. Whoever controls the most territory has the advantage.</p>
+              </section>
+              <section>
+                <h3>Turns</h3>
+                <ul>
+                  <li>Drag letters from your rack onto the grid.</li>
+                  <li>Build one complete word each turn.</li>
+                  <li>After each word, the next word must start with the last letter played.</li>
+                </ul>
+              </section>
+              <section>
+                <h3>Territory</h3>
+                <ul>
+                  <li>Green tiles are your territory.</li>
+                  <li>Purple tiles are your rival or the bot.</li>
+                  <li>Contested tiles are being fought over by both sides.</li>
+                </ul>
+              </section>
+              <section>
+                <h3>Special Tiles</h3>
+                <ul>
+                  <li><strong>2X Influence</strong> gives extra control value.</li>
+                  <li><strong>Fresh Capture</strong> marks newly claimed territory.</li>
+                  <li><strong>Pending Word</strong> shows letters before deployment.</li>
+                </ul>
+              </section>
+              <section>
+                <h3>Actions</h3>
+                <ul>
+                  <li><strong>Clear</strong> removes pending letters.</li>
+                  <li><strong>Deploy Word</strong> locks in your word and ends your turn.</li>
+                  <li><strong>Surrender</strong> ends the match.</li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {error && (
         <div className="errorCorner" role="alert">
           <p className="eyebrow">INVALID MOVE</p>
           <strong>{error}</strong>

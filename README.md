@@ -352,13 +352,6 @@ yarn dev
 - Keeps working footer buttons, Help popup, and async bot/server fix.
 
 
-## Wordfront v1.0 Layout Foundation
-- Rebuilt UI layout layer as one clean responsive CSS system.
-- Preserves Wordfront neon visual design.
-- Uses ResizeObserver only for iframe/container size classes.
-- No transform scaling, no fixed canvas, no forced 16:9 wrapper.
-
-
-## v1.0.1 Blue screen boot fix
-- Fixes v1.0 launch blue screen by simplifying the resize hook and removing the Help modal injection for this recovery build.
-- Adds visibility/sizing safety CSS for the app root and game shell.
+## v1.0.2 Render Recovery
+- Rebuilt from last gameplay-rendering base.
+- Adds only minimal resize stabilization and visibility recovery CSS.
