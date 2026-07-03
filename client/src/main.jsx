@@ -372,7 +372,7 @@ return () => { cancelled = true; };
       <aside className="leftRail">
         <section className="brandBlock">
           <h1 className="wordmark" data-text="WORDFRONT">WORDFRONT</h1>
-          <p>v1.0.5</p>
+          <p>v1.0.6</p>
         </section>
         <section className="card lobbyCard">
           <p className="eyebrow">LOBBY</p>
@@ -611,6 +611,7 @@ return () => { cancelled = true; };
             <p className="eyebrow">MENU</p>
             <h2>Wordfront Control</h2>
             <div className="menuList">
+              <button type="button" onClick={() => { setShowMenu(false); setHelpOpen(true); }}>Help / How to Play</button>
               <button onClick={() => setShowMenu(false)}>Resume Game</button>
               <button onClick={clearPending}>Clear Pending Word</button>
               <button onClick={() => { setShowMenu(false); soloGame(); }}>Restart Solo vs Bot</button>
