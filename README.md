@@ -350,3 +350,8 @@ yarn dev
 - Rebuilt from the pre-stabilization visual base so the old Wordfront UI/font/design returns.
 - Keeps the ResizeObserver stabilization behavior from v0.87 so Discord/Railway resize consistently.
 - Keeps working footer buttons, Help popup, and async bot/server fix.
+
+
+## v1.0.5 Help Menu Only
+- Adds Help / How to Play popup.
+- Does not change multiplayer names or stabilization.
