@@ -6,7 +6,16 @@ import { fileURLToPath } from "url";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { createGame, addPlayer, getPublicGame, playWord, botMove, surrenderGame } from "./gameEngine.js";
-import { initDb, saveMatch, getLeaderboard, getRecentMatches } from "./db.js";
+import {
+  initDb,
+  saveMatch,
+  getLeaderboard,
+  getRecentMatches,
+  recordAppLaunch,
+  endAppSession,
+  getAppAnalyticsStats,
+  getRecentAppUsers,
+} from "./db.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +31,51 @@ const io = new Server(httpServer, { cors: { origin: "*" } });
 const games = new Map();
 const socketToPlayer = new Map();
 const persistedMatches = new Set();
+
+
+
+function getBearerToken(req) {
+  const authorization = String(req.headers.authorization || "");
+  if (!authorization.toLowerCase().startsWith("bearer ")) return null;
+  return authorization.slice(7).trim() || null;
+}
+
+async function fetchVerifiedDiscordUser(accessToken) {
+  const response = await fetch("https://discord.com/api/v10/users/@me", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    const details = await response.text();
+    const error = new Error(`Discord user verification failed: ${response.status} ${details}`);
+    error.statusCode = 401;
+    throw error;
+  }
+
+  return response.json();
+}
+
+function requireAnalyticsAdmin(req, res) {
+  const configuredKey = process.env.ANALYTICS_ADMIN_KEY;
+  const suppliedKey = String(req.headers["x-analytics-key"] || "");
+
+  if (!configuredKey) {
+    res.status(503).json({
+      error: "ANALYTICS_ADMIN_KEY is not configured.",
+    });
+    return false;
+  }
+
+  if (!suppliedKey || suppliedKey !== configuredKey) {
+    res.status(401).json({ error: "Unauthorized." });
+    return false;
+  }
+
+  return true;
+}
+
 
 async function persistIfFinished(game) {
   if (!game?.id || persistedMatches.has(game.id)) return;
@@ -70,6 +124,102 @@ app.post("/api/auth/exchange", async (req, res) => {
     res.status(500).json({ error: "Auth exchange failed." });
   }
 });
+
+
+
+app.post("/api/analytics/launch", async (req, res) => {
+  try {
+    const accessToken = getBearerToken(req);
+    if (!accessToken) {
+      return res.status(401).json({
+        error: "A Discord access token is required.",
+      });
+    }
+
+    const discordUser = await fetchVerifiedDiscordUser(accessToken);
+    const {
+      sessionId,
+      platform = null,
+      guildId = null,
+      channelId = null,
+    } = req.body || {};
+
+    if (!sessionId || typeof sessionId !== "string") {
+      return res.status(400).json({
+        error: "A valid sessionId is required.",
+      });
+    }
+
+    const result = await recordAppLaunch({
+      sessionId,
+      discordUserId: discordUser.id,
+      discordUsername: discordUser.username || null,
+      discordGlobalName: discordUser.global_name || null,
+      platform: typeof platform === "string" ? platform : null,
+      guildId: typeof guildId === "string" ? guildId : null,
+      channelId: typeof channelId === "string" ? channelId : null,
+    });
+
+    return res.json({
+      success: true,
+      tracked: result.tracked,
+      sessionId: result.sessionId,
+      returningUser: result.returningUser,
+      launchCount: result.launchCount,
+    });
+  } catch (error) {
+    console.error("[analytics] Failed to record launch:", error);
+    const status = Number(error.statusCode || 500);
+    return res.status(status).json({
+      error: status === 401
+        ? "Discord authentication could not be verified."
+        : "Unable to record app launch.",
+    });
+  }
+});
+
+app.post("/api/analytics/end", async (req, res) => {
+  try {
+    const { sessionId } = req.body || {};
+
+    if (typeof sessionId === "string" && sessionId.length > 0) {
+      await endAppSession(sessionId);
+    }
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("[analytics] Failed to end session:", error);
+    return res.status(500).json({
+      error: "Unable to end analytics session.",
+    });
+  }
+});
+
+app.get("/api/analytics/stats", async (req, res) => {
+  try {
+    if (!requireAnalyticsAdmin(req, res)) return;
+    return res.json(await getAppAnalyticsStats());
+  } catch (error) {
+    console.error("[analytics] Failed to load stats:", error);
+    return res.status(500).json({
+      error: "Unable to load analytics.",
+    });
+  }
+});
+
+app.get("/api/analytics/users", async (req, res) => {
+  try {
+    if (!requireAnalyticsAdmin(req, res)) return;
+    const limit = Number(req.query.limit || 25);
+    return res.json(await getRecentAppUsers(limit));
+  } catch (error) {
+    console.error("[analytics] Failed to load recent users:", error);
+    return res.status(500).json({
+      error: "Unable to load recent users.",
+    });
+  }
+});
+
 
 app.get("/health", (_req, res) => res.json({ ok: true, name: "Wordfront Server" }));
 app.get("/leaderboard", async (req, res) => {

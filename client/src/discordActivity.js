@@ -26,6 +26,93 @@ export function getApiBaseUrl() {
   return "http://localhost:3001";
 }
 
+
+
+function detectWordfrontPlatform() {
+  const params = new URLSearchParams(window.location.search);
+  const explicitPlatform = params.get("platform");
+  if (explicitPlatform) return explicitPlatform;
+
+  const userAgent = navigator.userAgent.toLowerCase();
+  if (userAgent.includes("discord")) return "discord-desktop";
+  if (window.self !== window.top || isDiscordEmbed()) return "discord-web";
+  return "browser";
+}
+
+function createAnalyticsSessionId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `wf-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function recordDiscordLaunch({
+  accessToken,
+  guildId = null,
+  channelId = null,
+}) {
+  const sessionId = createAnalyticsSessionId();
+
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/analytics/launch`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sessionId,
+        platform: detectWordfrontPlatform(),
+        guildId,
+        channelId,
+      }),
+    });
+
+    if (!response.ok) {
+      const details = await response.text();
+      throw new Error(`Analytics launch failed: ${response.status} ${details}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.warn("[analytics] Launch tracking unavailable:", error);
+    return {
+      tracked: false,
+      sessionId: null,
+      returningUser: false,
+      launchCount: 0,
+    };
+  }
+}
+
+export function endDiscordAnalyticsSession(sessionId) {
+  if (!sessionId) return;
+
+  const payload = JSON.stringify({ sessionId });
+  const url = `${getApiBaseUrl()}/api/analytics/end`;
+
+  try {
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(
+        url,
+        new Blob([payload], { type: "application/json" })
+      );
+      return;
+    }
+
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Session end is best-effort and must never interrupt the game.
+  }
+}
+
+
 export async function initDiscordActivity() {
   const clientId = import.meta.env.VITE_DISCORD_CLIENT_ID;
 
@@ -62,11 +149,20 @@ export async function initDiscordActivity() {
   const { access_token } = await response.json();
   const auth = await discordSdk.commands.authenticate({ access_token });
 
+  const channelId = discordSdk.channelId ?? null;
+  const guildId = discordSdk.guildId ?? null;
+  const analytics = await recordDiscordLaunch({
+    accessToken: access_token,
+    guildId,
+    channelId,
+  });
+
   return {
     inDiscord: true,
     user: auth.user,
-    channelId: discordSdk.channelId ?? null,
-    guildId: discordSdk.guildId ?? null,
+    channelId,
+    guildId,
     sdk: discordSdk,
+    analytics,
   };
 }

@@ -2,7 +2,11 @@ import React, { useMemo, useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
 import "./styles.css";
-import { initDiscordActivity, getApiBaseUrl } from "./discordActivity.js";
+import {
+  initDiscordActivity,
+  getApiBaseUrl,
+  endDiscordAnalyticsSession,
+} from "./discordActivity.js";
 
 
 function getBotDifficultySetting() {
@@ -81,6 +85,12 @@ const [selectedLetter, setSelectedLetter] = useState(null);
       .then((ctx) => {
         if (cancelled) return;
         setDiscordContext(ctx);
+        if (ctx?.analytics?.sessionId) {
+          window.sessionStorage.setItem(
+            "wordfrontAnalyticsSessionId",
+            ctx.analytics.sessionId
+          );
+        }
         if (ctx?.user?.username) {
           setName((current) => localStorage.getItem("wordfrontName") || ctx.user.username || current);
         }
@@ -103,6 +113,26 @@ const [selectedLetter, setSelectedLetter] = useState(null);
     startSoloGame(selectedBotDifficulty);
   }
 return () => { cancelled = true; };
+  }, []);
+
+
+  useEffect(() => {
+    const endAnalyticsSession = () => {
+      const sessionId = window.sessionStorage.getItem(
+        "wordfrontAnalyticsSessionId"
+      );
+
+      if (!sessionId) return;
+
+      endDiscordAnalyticsSession(sessionId);
+      window.sessionStorage.removeItem("wordfrontAnalyticsSessionId");
+    };
+
+    window.addEventListener("pagehide", endAnalyticsSession);
+
+    return () => {
+      window.removeEventListener("pagehide", endAnalyticsSession);
+    };
   }, []);
 
 
