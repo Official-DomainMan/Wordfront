@@ -305,10 +305,10 @@ function updateTimerAndWinner(game) {
 }
 
 const BOT_DIFFICULTY = {
-  easy: { maxCandidates: 25, pickFromTop: 14, skipChance: 0.25, minLength: 3, maxLength: 5 },
-  medium: { maxCandidates: 80, pickFromTop: 8, skipChance: 0.08,  },
-  hard: { maxCandidates: 180, pickFromTop: 3, skipChance: 0.01, minLength: 4, maxLength: 10 },
-  godlike: { maxCandidates: 500, pickFromTop: 1, skipChance: 0, minLength: 5, maxLength: 15 },
+  easy: { maxCandidates: 25, pickFromTop: 14, minLength: 3, maxLength: 5 },
+  medium: { maxCandidates: 80, pickFromTop: 8, minLength: 3, maxLength: 8 },
+  hard: { maxCandidates: 180, pickFromTop: 3, minLength: 4, maxLength: 10 },
+  godlike: { maxCandidates: 500, pickFromTop: 1, minLength: 5, maxLength: 15 },
 };
 
 function normalizeBotDifficulty(level) {
@@ -364,15 +364,7 @@ function pickBotWord(candidates, game) {
 
 
 export function botMove(game) {
-  
-  const botDifficulty = normalizeBotDifficulty(game?.botDifficulty);
-  const botConfig = BOT_DIFFICULTY[botDifficulty] || BOT_DIFFICULTY.medium;
-  if (Math.random() < botConfig.skipChance) {
-    game.log?.unshift?.({ type: "system", text: `Bot (${botDifficulty}) passed.` });
-    game.currentTurnIndex = game.players.findIndex((p) => !p.isBot);
-    return game;
-  }
-const bot = game.players[game.currentTurnIndex];
+  const bot = game.players[game.currentTurnIndex];
   if (!bot?.isBot || game.status !== "active") return null;
   const move = pickBotWordMove(game);
   if (!move) {

@@ -267,23 +267,51 @@ app.get("/games", (_req, res) => {
   res.json(openGames);
 });
 
+const pendingBotTurns = new Map();
+
 async function maybeBotTurn(game) {
+  if (!game?.id || game.status !== "active") return false;
+
   const next = game.players[game.currentTurnIndex];
-  if (next?.isBot && game.status === "active") {
+  if (!next?.isBot) return false;
+
+  if (pendingBotTurns.has(game.id)) {
+    return pendingBotTurns.get(game.id);
+  }
+
+  const pendingTurn = new Promise((resolve) => {
     setTimeout(async () => {
       try {
+        const current = game.players[game.currentTurnIndex];
+        if (game.status !== "active" || !current?.isBot) {
+          resolve(false);
+          return;
+        }
+
         botMove(game);
+        io.to(game.id).emit("gameState", getPublicGame(game));
+        await persistIfFinished(game);
+        resolve(true);
       } catch (error) {
+        console.error("[bot] Bot move failed:", error);
         game.log.unshift({
           type: "system",
           text: `Bot move failed: ${error.message}. Turn returned to player.`,
         });
-        game.currentTurnIndex = game.players.findIndex((p) => !p.isBot);
+
+        const humanIndex = game.players.findIndex((p) => !p.isBot);
+        if (humanIndex >= 0) game.currentTurnIndex = humanIndex;
+
+        io.to(game.id).emit("gameState", getPublicGame(game));
+        resolve(false);
+      } finally {
+        pendingBotTurns.delete(game.id);
       }
-      io.to(game.id).emit("gameState", getPublicGame(game));
-      await persistIfFinished(game);
     }, 650);
-  }
+  });
+
+  pendingBotTurns.set(game.id, pendingTurn);
+  return pendingTurn;
 }
 
 io.on("connection", (socket) => {
